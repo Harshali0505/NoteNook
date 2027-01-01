@@ -1,0 +1,57 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ note.title }} - NoteNook</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'notes_feature/note_detail.css' %}">
+</head>
+<body style="margin: 0; font-family: 'Poppins', sans-serif;">
+    <div class="container">
+        <div class="note-detail-container" style="width: 100%;">
+            <div class="note-header">
+                <h1>{{ note.title }}</h1>
+                <div class="note-actions">
+                    <a href="{% url 'notes_feature:search_notes' %}" class="btn btn-secondary">Back to Search</a>
+                    <a href="{% url 'notes_feature:view_file' note.id %}" target="_blank" class="btn btn-primary">Open File</a>
+                    {% if request.user == note.uploaded_by or request.user.is_superuser %}
+                        <form method="post" action="{% url 'notes_feature:delete_note' note.id %}" style="margin:0;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-danger" onclick="return confirm('Delete this note?');">Delete</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="note-content">
+                <div class="note-meta">
+                    <p><strong>Subject:</strong> {{ note.subject }}</p>
+                    <p><strong>Department:</strong> {{ note.get_department_display }}</p>
+                    <p><strong>Semester:</strong> Semester {{ note.semester }}</p>
+                    <p><strong>Uploaded By:</strong> {{ note.uploaded_by.username }}</p>
+                    <p><strong>Uploaded At:</strong> {{ note.uploaded_at|date:"d M Y" }}</p>
+                    <p><strong>Status:</strong> <span class="status status-{{ note.status }}">{{ note.status|title }}</span></p>
+                </div>
+
+                {% if note.description %}
+                <div class="note-description">
+                    <h2>Description</h2>
+                    <p>{{ note.description }}</p>
+                </div>
+                {% endif %}
+
+                {% if note.tags %}
+                <div class="note-tags">
+                    <h2>Tags</h2>
+                    <div class="tags-list">
+                        <span class="tag">{{ note.tags }}</span>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</body>
+</html>

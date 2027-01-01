@@ -1,0 +1,37 @@
+{% if notes %}
+    <div class="notes-grid">
+        {% for note in notes %}
+            <div class="note-card">
+                <div class="note-info">
+                    <div class="note-title">{{ note.title }}</div>
+                    <div class="note-meta">
+                        {% if current_sort == 'latest' %}
+                            <i class="fas fa-clock"></i>
+                            <span>Uploaded {{ note.uploaded_at|date:"d M Y" }}</span>
+                        {% elif current_sort == 'relevance' and query %}
+                            <span class="match-score">
+                                <i class="fas fa-star"></i>
+                                {{ note.match_score|floatformat:0 }}% Match
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="note-actions">
+                    <a href="{% url 'notes_feature:view_file' note.id %}" target="_blank" class="view-btn">
+                        <i class="fas fa-eye"></i> View
+                    </a>
+                    {% if note.file %}
+                    <a href="{{ note.file.url }}" class="download-btn" download>
+                        <i class="fas fa-download"></i> Download
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="no-results">
+        <i class="fas fa-search"></i>
+        <p>No notes found matching your search criteria.</p>
+    </div>
+{% endif %}

@@ -1,6 +1,9 @@
+import logging
 import re
 import random
 import string
+
+logger = logging.getLogger(__name__)
 from django.shortcuts import render, redirect,get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.models import User
@@ -45,7 +48,10 @@ def user_login(request):
             login(request, user)
             return redirect('homepage')
         else:
-            if User.objects.filter(username=username).exists():
+            existing_user = User.objects.filter(username=username).first()
+            if existing_user is not None and not existing_user.is_active:
+                messages.error(request, "Your account is not verified yet. Please verify your email first.")
+            elif existing_user is not None:
                 messages.error(request, "Invalid password. Please try again.")
             else:
                 messages.error(request, "Account does not exist. Please sign up.")
@@ -70,7 +76,7 @@ def verify_email(request):
             request.session['email_verified'] = True
             return redirect('login')
 
-        except (ValidationError, User.DoesNotExist):
+        except (BadSignature, ValidationError, User.DoesNotExist):
             messages.error(request, "Invalid verification link.")
             return redirect('homepage')
     else:
@@ -133,13 +139,16 @@ def signup(request):
                 )
 
                 # Send verification email
-                send_mail(
-                    'Please Verify Your Email',
-                    f'Click the following link to verify your email: {verification_link}',
-                    'notenookteam@gmail.com',  # Sender email
-                    [email],
-                    fail_silently=False,
-                )
+                try:
+                    send_mail(
+                        'Please Verify Your Email',
+                        f'Click the following link to verify your email: {verification_link}',
+                        'notenookteam@gmail.com',  # Sender email
+                        [email],
+                        fail_silently=False,
+                    )
+                except Exception as exc:
+                    logger.warning("Verification email failed for %s: %s (link: %s)", email, exc, verification_link)
 
                 # Success message to inform the user
                 messages.success(request, "Account created successfully! Please verify your email.")
@@ -160,7 +169,8 @@ def signup(request):
 
 # View for email verification sent confirmation page
 def email_verification_sent(request):
-    return render(request, 'homepage.html')
+    latest_questions = Question.objects.all().order_by('-created_at')[:5]
+    return render(request, 'homepage.html', {'latest_questions': latest_questions})
 
 
 
@@ -219,6 +229,7 @@ def profile_view(request):
 
 
 
+@login_required
 def update_profile(request):
     user = request.user
     if request.method == "POST":
@@ -254,9 +265,9 @@ def change_password(request):
 # Password reset views
 def password_reset_request(request):
     if request.method == 'POST':
-        email = request.POST.get('email')
-        try:
-            user = User.objects.get(email=email)
+        email = request.POST.get('email', '').strip()
+        user = User.objects.filter(email=email).first()
+        if user is not None:
             # Generate token with timestamp
             timestamp = datetime.datetime.now().timestamp()
             token_data = f"{user.pk}:{timestamp}"
@@ -278,19 +289,23 @@ def password_reset_request(request):
             html_message = render_to_string('core/password_reset_email.html', context)
             plain_message = strip_tags(html_message)
             
-            send_mail(
-                'Password Reset Request - NoteNook',
-                plain_message,
-                'notenookteam@gmail.com',
-                [email],
-                html_message=html_message,
-                fail_silently=False,
-            )
+            try:
+                send_mail(
+                    'Password Reset Request - NoteNook',
+                    plain_message,
+                    'notenookteam@gmail.com',
+                    [email],
+                    html_message=html_message,
+                    fail_silently=False,
+                )
+            except Exception as exc:
+                logger.warning("Password reset email failed for %s: %s", email, exc)
+                messages.error(request, "Could not send password reset email. Please check email settings or server logs.")
+                return render(request, 'core/password_reset.html')
             
             messages.success(request, "Password reset instructions have been sent to your email.")
             return redirect('password_reset_done')
-            
-        except User.DoesNotExist:
+        else:
             # Don't reveal if email exists
             messages.success(request, "If an account exists with this email, you will receive password reset instructions.")
             return redirect('password_reset_done')

@@ -31,7 +31,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-ctk%o3*e-6au%#&83t83*za5gb8vg5fz5#q$2e$thp0$fr%d44'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = False
+DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
 
 ALLOWED_HOSTS = [    'localhost','127.0.0.1' ,'django-project-production-053c.up.railway.app',
 ]
@@ -95,11 +95,11 @@ LOGOUT_REDIRECT_URL = "/"
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME':  'railway',
-        'USER': 'postgres',  # PostgreSQL user
-        'PASSWORD': 'EnQMYNuedJhMLMqlalOqzulGsqmbKYym',  # Password for PostgreSQL user
-        'HOST': 'yamanote.proxy.rlwy.net',  # Use 'localhost' if the database is local
-        'PORT':'38600',
+        'NAME': os.getenv('DB_NAME', 'notenook'),
+        'USER': os.getenv('DB_USER', 'postgres'),
+        'PASSWORD': os.getenv('DB_PASSWORD', ''),
+        'HOST': os.getenv('DB_HOST', 'localhost'),
+        'PORT': os.getenv('DB_PORT', '5432'),
         'CONN_MAX_AGE': 600,
     }
 }
@@ -171,21 +171,26 @@ STATICFILES_DIRS = [
 ]
 
 
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_BACKEND = os.getenv(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.console.EmailBackend' if DEBUG else 'django.core.mail.backends.smtp.EmailBackend',
+)
 EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
-EMAIL_HOST_USER = 'notenookteam@gmail.com'  # Replace with your email
-EMAIL_HOST_PASSWORD = 'awqk tcgm pfdb yvaw'  # Replace with your email password
-DEFAULT_FROM_EMAIL = 'notenookteam@gmail.com'  # Same email as above
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', 'notenookteam@gmail.com')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', 'awqk tcgm pfdb yvaw')
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER)
 
 import os
 
 # CSRF Settings
-CSRF_COOKIE_SECURE = True # Set to True in production
+CSRF_COOKIE_SECURE = os.getenv('CSRF_COOKIE_SECURE', str(not DEBUG)).lower() in ('true', '1', 'yes')
 CSRF_COOKIE_HTTPONLY = True
-CSRF_TRUSTED_ORIGINS = ['http://127.0.0.1:8000',
-    'https://django-project-production-053c.up.railway.app'
+CSRF_TRUSTED_ORIGINS = [
+    'http://127.0.0.1:8000',
+    'http://localhost:8000',
+    'https://django-project-production-053c.up.railway.app',
 ]
 
 

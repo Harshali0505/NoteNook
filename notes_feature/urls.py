@@ -13,5 +13,4 @@ urlpatterns = [
     path('my-notes/', views.my_notes, name='my_notes'),
     path('pending-notes/', views.pending_notes, name='pending_notes'),
     path('view-file/<int:note_id>/', views.view_file, name='view_file'),
-    path('note/<int:note_id>/reject/', views.reject_note, name='reject_note'),
 ]

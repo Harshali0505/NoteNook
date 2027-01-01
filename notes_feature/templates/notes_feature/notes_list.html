@@ -1,0 +1,79 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Notes - NoteNook</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'notes_feature/notes_list.css' %}">
+</head>
+<body style="margin: 0; font-family: 'Poppins', sans-serif;">
+    <div class="container">
+        <div class="notes-container">
+            <div class="page-header">
+                <h1>My Uploaded Notes</h1>
+                <div class="header-actions">
+                    <a href="{% url 'homepage' %}" class="action-btn"><i class="fas fa-home"></i> Home</a>
+                    <a href="{% url 'notes_feature:upload_notes' %}" class="upload-btn"><i class="fas fa-upload"></i> Upload Notes</a>
+                </div>
+            </div>
+
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="status status-approved" style="margin-bottom: 1rem;">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+
+            <div class="notes-stats">
+                <div class="stat-item">
+                    <div class="stat-number">{{ total_count }}</div>
+                    <div class="stat-label">Total</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-number">{{ approved_count }}</div>
+                    <div class="stat-label">Approved</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-number">{{ pending_count }}</div>
+                    <div class="stat-label">Pending</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-number">{{ rejected_count }}</div>
+                    <div class="stat-label">Rejected</div>
+                </div>
+            </div>
+
+            <div class="notes-grid">
+                {% for note in notes %}
+                    <div class="note-card">
+                        <div class="note-header">
+                            <h3>{{ note.title }}</h3>
+                            <span class="note-status {{ note.status }}">{{ note.status|title }}</span>
+                        </div>
+                        <div class="note-meta">
+                            <div class="meta-item"><i class="fas fa-book"></i> {{ note.subject }}</div>
+                            <div class="meta-item"><i class="fas fa-building"></i> {{ note.get_department_display }}</div>
+                            <div class="meta-item"><i class="fas fa-layer-group"></i> Semester {{ note.semester }}</div>
+                        </div>
+                        <div class="note-actions">
+                            <a href="{% url 'notes_feature:view_note' note.id %}" class="view-btn">Details</a>
+                            <a href="{% url 'notes_feature:view_file' note.id %}" target="_blank" class="view-btn">Open File</a>
+                            <form method="post" action="{% url 'notes_feature:delete_note' note.id %}" style="margin:0;">
+                                {% csrf_token %}
+                                <button type="submit" class="action-btn" onclick="return confirm('Delete this note?');">Delete</button>
+                            </form>
+                        </div>
+                    </div>
+                {% empty %}
+                    <div class="no-notes">
+                        <i class="fas fa-folder-open"></i>
+                        <p>You haven't uploaded any notes yet.</p>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</body>
+</html>

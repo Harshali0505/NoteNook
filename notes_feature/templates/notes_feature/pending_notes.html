@@ -1,34 +1,137 @@
-{% extends "base.html" %}
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pending Notes - NoteNook</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            min-height: 100vh;
+            margin: 0;
+            padding: 2rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .pending-container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 2rem;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 16px;
+        }
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 2rem;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+        .home-btn {
+            background: rgba(255, 255, 255, 0.15);
+            color: white;
+            text-decoration: none;
+            padding: 0.7rem 1.2rem;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 0.9rem;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        .btn {
+            padding: 0.45rem 0.9rem;
+            border-radius: 6px;
+            border: none;
+            color: white;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+            font-family: inherit;
+        }
+        .btn-view { background: rgba(104, 126, 234, 0.5); }
+        .btn-approve { background: rgba(40, 167, 69, 0.6); }
+        .btn-reject { background: rgba(220, 53, 69, 0.6); }
+        .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+        #status-msg {
+            display: none;
+            padding: 0.8rem 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            background: rgba(255, 255, 255, 0.15);
+        }
+    </style>
+</head>
+<body>
+    <div class="pending-container">
+        <div class="page-header">
+            <h2>Pending Notes for Approval</h2>
+            <a href="{% url 'homepage' %}" class="home-btn"><i class="fas fa-home"></i> Back to Home</a>
+        </div>
 
-{% block content %}
-<h2>📌 Pending Notes for Approval</h2>
+        <div id="status-msg"></div>
+        {% csrf_token %}
 
-{% if notes %}
-<table border="1">
-    <tr>
-        <th>Title</th>
-        <th>Description</th>
-        <th>Uploaded By</th>
-        <th>File</th>
-        <th>Actions</th>
-    </tr>
-    {% for note in notes %}
-    <tr>
-        <td>{{ note.title }}</td>
-        <td>{{ note.description }}</td>
-        <td>{{ note.uploaded_by.username }}</td>
-        <td><a href="{{ note.file.url }}" target="_blank">📄 View File</a></td>
-        <td>
-            <form method="POST" action="{% url 'notes_feature:approve_note' note.id %}">
-                {% csrf_token %}
-                <button type="submit">✅ Approve</button>
-            </form>
-        </td>
-    </tr>
-    {% endfor %}
-</table>
-{% else %}
-<p>No pending notes for approval.</p>
-{% endif %}
+        {% if notes %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Subject</th>
+                    <th>Uploaded By</th>
+                    <th>File</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for note in notes %}
+                <tr id="note-row-{{ note.id }}">
+                    <td>{{ note.title }}</td>
+                    <td>{{ note.subject }}</td>
+                    <td>{{ note.uploaded_by.username }}</td>
+                    <td><a href="{% url 'notes_feature:view_file' note.id %}" target="_blank" class="btn btn-view">View File</a></td>
+                    <td class="actions">
+                        <button type="button" class="btn btn-approve" onclick="handleNoteAction('{% url 'notes_feature:approve_note' note.id %}', {{ note.id }})">Approve</button>
+                        <button type="button" class="btn btn-reject" onclick="handleNoteAction('{% url 'notes_feature:reject_note' note.id %}', {{ note.id }})">Reject</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>No pending notes for approval.</p>
+        {% endif %}
+    </div>
 
-{% endblock %}
+    <script>
+        function handleNoteAction(url, noteId) {
+            const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+            fetch(url, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken }
+            })
+            .then(r => r.json())
+            .then(data => {
+                const msg = document.getElementById('status-msg');
+                msg.textContent = data.message || 'Updated.';
+                msg.style.display = 'block';
+                if (data.status === 'success') {
+                    const row = document.getElementById(`note-row-${noteId}`);
+                    if (row) row.remove();
+                }
+            });
+        }
+    </script>
+</body>
+</html>

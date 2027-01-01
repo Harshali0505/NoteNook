@@ -318,7 +318,7 @@
                     <div class="image-preview">
                         {% for image in answer.images.all %}
                         <div class="image-card">
-                            <img src="{{ image.image.url }}" class="card-img-top" alt="Answer image">
+                            <img src="{{ image.image_url }}" class="card-img-top" alt="Answer image">
                             <div class="image-card-body">
                                 <div class="form-check">
                                     <input class="form-check-input" type="checkbox" name="delete_images" value="{{ image.id }}" id="delete_image_{{ image.id }}">

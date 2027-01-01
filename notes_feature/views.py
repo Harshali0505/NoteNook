@@ -1,6 +1,6 @@
 import logging
 from django.shortcuts import render, redirect, get_object_or_404
-from django.http import HttpResponseForbidden, FileResponse
+from django.http import HttpResponseForbidden, FileResponse, Http404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from .models import Notes
@@ -23,16 +23,22 @@ from googleapiclient.http import MediaIoBaseUpload
 
 
 # Google Drive setup
-SERVICE_ACCOUNT_FILE = os.path.join(settings.BASE_DIR, 'credentials', 'notenook key imp.json')
-FOLDER_ID = '1sR0i7uqeR7n9n-dH2BLTkWYAAP3diGEQ'  
+DEFAULT_SERVICE_ACCOUNT_FILE = os.path.join(settings.BASE_DIR, 'credentials', 'notenook key imp.json')
 SCOPES = ['https://www.googleapis.com/auth/drive']
 
-credentials = service_account.Credentials.from_service_account_file(
-    SERVICE_ACCOUNT_FILE, scopes=SCOPES
-)
-drive_service = build('drive', 'v3', credentials=credentials)
-
 logger = logging.getLogger(__name__)
+
+
+def get_drive_service():
+    """Return a Google Drive API client using configured or default credentials."""
+    service_account_file = getattr(settings, 'SERVICE_ACCOUNT_FILE', None)
+    if not service_account_file or not os.path.exists(service_account_file):
+        service_account_file = DEFAULT_SERVICE_ACCOUNT_FILE
+    credentials = service_account.Credentials.from_service_account_file(
+        service_account_file, scopes=SCOPES
+    )
+    return build('drive', 'v3', credentials=credentials)
+
 
 def is_teacher_or_admin(user):
     return user.is_superuser or (hasattr(user, 'profile') and user.profile.role == 'teacher')
@@ -45,34 +51,37 @@ def upload_notes(request):
             note = form.save(commit=False)
             note.uploaded_by = request.user
 
-            # ✅ Upload to Google Drive
+            # Upload to Google Drive when configured; fall back to local storage if unavailable
             uploaded_file = request.FILES['file']
             filename = uploaded_file.name
             mimetype = uploaded_file.content_type
+            folder_id = getattr(settings, 'FOLDER_ID', None) or '1sR0i7uqeR7n9n-dH2BLTkWYAAP3diGEQ'
 
-            file_stream = io.BytesIO(uploaded_file.read())
-
-            file_metadata = {
-                'name': filename,
-                'parents': [FOLDER_ID],
-            }
-            media = MediaIoBaseUpload(file_stream, mimetype=mimetype)
-
-            uploaded = drive_service.files().create(
-                body=file_metadata,
-                media_body=media,
-                fields='id, webViewLink'
-            ).execute()
-            drive_service.permissions().create(
-    fileId=uploaded['id'],
-    body={
-        'type': 'anyone',       # ← Allows anyone with the link
-        'role': 'reader'        # ← Read-only permission
-    }
-).execute()
-
-            drive_link = uploaded.get('webViewLink')
-            note.drive_url = drive_link  # assumes you have a field in your model called `drive_url`
+            try:
+                file_stream = io.BytesIO(uploaded_file.read())
+                uploaded_file.seek(0)
+                file_metadata = {
+                    'name': filename,
+                    'parents': [folder_id],
+                }
+                media = MediaIoBaseUpload(file_stream, mimetype=mimetype)
+                drive_service = get_drive_service()
+                uploaded = drive_service.files().create(
+                    body=file_metadata,
+                    media_body=media,
+                    fields='id, webViewLink'
+                ).execute()
+                drive_service.permissions().create(
+                    fileId=uploaded['id'],
+                    body={
+                        'type': 'anyone',
+                        'role': 'reader'
+                    }
+                ).execute()
+                note.drive_url = uploaded.get('webViewLink')
+            except Exception as exc:
+                logger.warning("Google Drive upload failed; saving locally only: %s", exc)
+                uploaded_file.seek(0)
 
             # ✅ Set status based on user role
             if hasattr(request.user, 'profile') and request.user.profile.role == 'teacher':
@@ -236,7 +245,11 @@ def view_file(request, note_id):
         return redirect(note.drive_url)
 
     # If stored locally
+    if not note.file:
+        raise Http404("Note file not found.")
     file_path = note.file.path
+    if not os.path.exists(file_path):
+        raise Http404("Note file not found on disk.")
     content_type, _ = guess_type(file_path)
 
     if not content_type:
@@ -261,7 +274,7 @@ def delete_note(request, note_id):
     if request.user == note.uploaded_by or is_teacher_or_admin(request.user):
         note.delete()
         messages.success(request, f"🗑️ '{note.title}' has been deleted.")
-        return redirect('notes_feature:notes_list')
+        return redirect('notes_feature:my_notes')
 
     return HttpResponseForbidden("❌ You are not allowed to delete this note.")
 

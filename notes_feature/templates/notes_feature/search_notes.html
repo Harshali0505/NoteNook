@@ -369,7 +369,7 @@
             <select name="semester" class="filter-select" id="semesterSelect">
                 <option value="">All Semesters</option>
                 {% for sem_code, sem_name in semesters %}
-                    <option value="{{ sem_code }}" {% if selected_sem == sem_code %}selected{% endif %}>{{ sem_name }}</option>
+                    <option value="{{ sem_code }}" {% if selected_sem|stringformat:"s" == sem_code|stringformat:"s" %}selected{% endif %}>{{ sem_name }}</option>
                 {% endfor %}
             </select>
         </div>

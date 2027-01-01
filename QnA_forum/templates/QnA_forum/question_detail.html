@@ -647,7 +647,7 @@
     </div>
 
     <div class="answer-list">
-        {% for answer in question.answers.all %}
+        {% for answer in answers %}
             <div class="answer-box">
                 {% if answer.is_best_answer %}
                     <div class="best-answer">
@@ -685,10 +685,12 @@
     {% if answer.images.exists %}
         <div class="answer-images">
             {% for image in answer.images.all %}
+                {% if image.image_url %}
                 <!-- Display clickable links to images -->
                 <a href="{{ image.image_url }}" target="_blank">
                     View Image
                 </a><br>
+                {% endif %}
             {% endfor %}
         </div>
     {% endif %}

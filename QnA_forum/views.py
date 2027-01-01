@@ -8,18 +8,55 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
 from google.oauth2 import service_account
 from django.conf import settings
+import logging
 import os
 
-SERVICE_ACCOUNT_FILE = os.getenv('GOOGLE_SERVICE_ACCOUNT_FILE')
+logger = logging.getLogger(__name__)
+
+DEFAULT_SERVICE_ACCOUNT_FILE = os.path.join(settings.BASE_DIR, 'credentials', 'notenook key imp.json')
 QNA_IMAGE_FOLDER_ID = os.getenv('QNA_IMAGE_FOLDER_ID')
 SCOPES = ['https://www.googleapis.com/auth/drive']
 
- 
 
 def get_drive_service():
+    service_account_file = os.getenv('GOOGLE_SERVICE_ACCOUNT_FILE')
+    if not service_account_file or not os.path.exists(service_account_file):
+        service_account_file = DEFAULT_SERVICE_ACCOUNT_FILE
     creds = service_account.Credentials.from_service_account_file(
-        SERVICE_ACCOUNT_FILE, scopes=SCOPES)
+        service_account_file, scopes=SCOPES)
     return build('drive', 'v3', credentials=creds)
+
+
+def _upload_answer_images(request, answer, images):
+    """Upload answer images to Google Drive and persist their public URLs."""
+    if not images:
+        return
+    try:
+        drive_service = get_drive_service()
+        for image in images:
+            file_stream = io.BytesIO(image.read())
+            file_metadata = {
+                'name': image.name,
+                'parents': [QNA_IMAGE_FOLDER_ID],
+            }
+            media = MediaIoBaseUpload(file_stream, mimetype=image.content_type)
+            uploaded = drive_service.files().create(
+                body=file_metadata,
+                media_body=media,
+                fields='id'
+            ).execute()
+            drive_service.permissions().create(
+                fileId=uploaded['id'],
+                body={
+                    'type': 'anyone',
+                    'role': 'reader'
+                }
+            ).execute()
+            drive_url = f"https://drive.google.com/uc?export=view&id={uploaded['id']}"
+            AnswerImage.objects.create(answer=answer, image_url=drive_url)
+    except Exception as exc:
+        logger.warning("Google Drive image upload failed: %s", exc)
+        messages.warning(request, "Answer saved, but image upload to Google Drive failed.")
 
 
 @login_required
@@ -82,36 +119,7 @@ def question_detail(request, question_id):
                 messages.error(request, "You can only upload a maximum of 3 images.")
                 return redirect('QnA_forum:question_detail', question_id=question.id)
 
-            for image in images:
-                # Upload to Google Drive
-                file_stream = io.BytesIO(image.read())
-                file_metadata = {
-                    'name': image.name,
-                    'parents': [QNA_IMAGE_FOLDER_ID],  # Replace with actual folder ID
-                }
-                media = MediaIoBaseUpload(file_stream, mimetype=image.content_type)
-                drive_service = get_drive_service()
-                uploaded = drive_service.files().create(
-                    body=file_metadata,
-                     media_body=media,
-                    fields='id'
-                      ).execute()
-
-# Make the file publicly viewable
-                drive_service.permissions().create(
-                       fileId=uploaded['id'],
-                       body={
-                         'type': 'anyone',
-                         'role': 'reader'
-                   }
-                       ).execute()
-
-# Construct a direct image link
-                file_id = uploaded['id']
-                drive_url = f"https://drive.google.com/uc?export=view&id={file_id}"
-
-# Save the image URL
-                AnswerImage.objects.create(answer=answer, image_url=drive_url)
+            _upload_answer_images(request, answer, images)
 
             return redirect('QnA_forum:question_detail', question_id=question.id)
     else:
@@ -139,7 +147,7 @@ def edit_question(request, question_id):
 
         if content and subject_id:
             question.content = content
-            question.subject = Subject.objects.get(id=subject_id)
+            question.subject = get_object_or_404(Subject, id=subject_id)
             question.save()
             messages.success(request, "Question updated successfully.")
             return redirect('QnA_forum:question_list')  # Redirect to QnA forum after editing
@@ -157,8 +165,9 @@ def toggle_pin_question(request, question_id):
     else:
         question.pinned_by.add(request.user)  # Pin
 
-    return redirect(request.META.get('HTTP_REFERER', 'home'))  # Redirect back
+    return redirect(request.META.get('HTTP_REFERER', 'homepage'))  # Redirect back
 
+@login_required
 def toggle_report_question(request, question_id):
     """Toggle between reporting and unreporting a question"""
     question = get_object_or_404(Question, id=question_id)
@@ -257,9 +266,8 @@ def edit_answer(request, answer_id):
                     messages.error(request, "You can only have a maximum of 3 images per answer.")
                     return redirect('QnA_forum:edit_answer', answer_id=answer.id)
                 
-                # Add new images
-                for image in images:
-                    AnswerImage.objects.create(answer=answer, image=image)
+                # Upload new images to Google Drive
+                _upload_answer_images(request, answer, images)
             
             # Handle image deletions
             delete_images = request.POST.getlist('delete_images')
